@@ -67,6 +67,7 @@ fieldset:disabled input,fieldset:disabled textarea{color:var(--mudo);-webkit-tex
 .cb input{scroll-margin-top:60px}
 .doc{font-size:16px;color:var(--mudo);margin:0 0 4px}
 .orig{margin:8px 0 4px;border-radius:var(--r);background:var(--campo);padding:0 16px}.orig summary{min-height:48px;padding:12px 0;cursor:pointer;font-weight:500;color:var(--vinho)}.orig p{font-size:16px}
+#salvo:empty{display:none}
 .asp{font-size:16px;font-weight:600;color:var(--carmim);margin:0 0 6px;letter-spacing:0}
 
 /* escolhas */
@@ -195,7 +196,7 @@ const DB={
     return Object.values(o).sort((a,b)=>b.criado-a.criado)},
   put(r){r.alterado=Date.now();
     if(discoOk)try{localStorage.setItem(PRE+r.id,JSON.stringify(r));delete mem[r.id];return true}catch(e){}
-    mem[r.id]=r;toast('Não foi possível gravar no aparelho. Baixe os PDFs e o backup antes de fechar.',9000);return false},
+    mem[r.id]=r;toast('Não foi possível gravar no aparelho. Salve os PDFs antes de fechar.',9000);return false},
   del(id){delete mem[id];if(discoOk)localStorage.removeItem(PRE+id)}
 };
 if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
@@ -338,16 +339,16 @@ async function pdfRat(r){const a=await novoPdf(),d=(r.data||'').split('-');await
 
 const nomeArq=(...p)=>p.filter(Boolean).join(' - ').replace(/[\\/:*?"<>|]+/g,'-').slice(0,140);
 function baixar(dados,nome,mime){const u=URL.createObjectURL(new Blob([dados],{type:mime})),l=document.createElement('a');l.href=u;l.download=nome;document.body.append(l);l.click();l.remove();setTimeout(()=>URL.revokeObjectURL(u),60000)}
-async function gerar(b,fn,nome,copia=false){ // só a RAT oferece envio de cópia
+async function gerar(b,fn,nome,copia=false,aoSalvar=()=>{}){ // só a RAT oferece envio de cópia
   b.disabled=true;try{const dados=await fn(),arq=nome+'.pdf',f=new File([dados],arq,{type:'application/pdf'});
-    if(copia&&matchMedia('(pointer:coarse)').matches&&navigator.canShare&&navigator.canShare({files:[f]}))entregar(f,dados,arq);
-    else{baixar(dados,arq,'application/pdf');toast('PDF gerado: '+arq)}}
+    if(copia&&matchMedia('(pointer:coarse)').matches&&navigator.canShare&&navigator.canShare({files:[f]}))entregar(f,dados,arq,aoSalvar);
+    else{baixar(dados,arq,'application/pdf');aoSalvar();toast('PDF gerado: '+arq)}}
   catch(e){console.error(e);toast('Não foi possível gerar o PDF: '+e.message,9000)}b.disabled=false}
-function entregar(f,dados,arq){const d=document.createElement('dialog');d.className='m';
+function entregar(f,dados,arq,aoSalvar){const d=document.createElement('dialog');d.className='m';
   d.innerHTML=`<h2 style="margin-bottom:6px">PDF pronto</h2><p class="sub" style="overflow-wrap:anywhere">${esc(arq)}</p><div class="fimd"><button class="btn" data-a="b">Baixar</button><button class="btn p" data-a="c">Compartilhar</button></div><div class="fimd" style="margin-top:6px"><button class="btn lk" data-a="x">Fechar</button></div>`;
   document.body.append(d);d.onclose=()=>d.remove();
-  d.onclick=async e=>{const a=e.target.dataset.a;if(a==='x')d.close();if(a==='b'){baixar(dados,arq,'application/pdf');d.close()}
-    if(a==='c')try{await navigator.share({files:[f],title:arq});d.close()}catch(x){if(x.name!=='AbortError')toast('Não foi possível compartilhar. Use Baixar.')}};d.showModal()}
+  d.onclick=async e=>{const a=e.target.dataset.a;if(a==='x')d.close();if(a==='b'){baixar(dados,arq,'application/pdf');aoSalvar();d.close()}
+    if(a==='c')try{await navigator.share({files:[f],title:arq});aoSalvar();d.close()}catch(x){if(x.name!=='AbortError')toast('Não foi possível compartilhar. Use Baixar.')}};d.showModal()}
 
 /* ---------- Telas ---------- */
 const app=$('#app'),topo=$('#topo'),rinfo=$('#rinfo');let sujo=false;
@@ -380,34 +381,42 @@ app.addEventListener('focusout',e=>{const cx=e.target.closest('.cb');if(cx&&!cx.
 app.addEventListener('keydown',e=>{const cx=e.target.closest('.cb');if(cx&&e.key==='Escape')fecharOpc(cx)});
 app.addEventListener('mousedown',e=>{if(e.target.closest('.op'))e.preventDefault()});
 app.addEventListener('click',e=>{const b=e.target.closest('.op button');if(!b)return;const cx=b.closest('.cb'),inp=$('input',cx);inp.value=b.textContent;inp.dataset.quieto=1;inp.dispatchEvent(new Event('input',{bubbles:true}));delete inp.dataset.quieto;fecharOpc(cx);inp.blur()});
+const aberto=id=>{try{id?localStorage.setItem('om30ui:aberto',id):localStorage.removeItem('om30ui:aberto')}catch(e){}};
+const lerAberto=()=>{try{return localStorage.getItem('om30ui:aberto')}catch(e){return null}};
+const salvoAs=()=>{const e=$('#salvo');if(!e)return;const d=new Date();e.textContent=discoOk?'Salvo neste aparelho às '+p2(d.getHours())+':'+p2(d.getMinutes()):'Não está sendo salvo neste aparelho'};
+const pdfsOk=t=>{const u=Math.max(0,...t.participantes.map(p=>p.assinadoEm));return !!t.pdf&&t.pdf.lista>=u&&t.pdf.aval>=u};
+const situacao=r=>r.tipoReg==='rat'?(r.sig&&r.sigT?(r.pdfEm?['','PDF salvo']:['pend','PDF ainda não salvo']):r.sig||r.sigT?['pend','falta uma assinatura']:['pend','rascunho'])
+  :r.rasc?['pend','uma pessoa não concluiu']:!r.participantes.length?['pend','rascunho']:pdfsOk(r)?['','PDFs salvos']:['pend','PDFs ainda não salvos'];
 const mostrarErro=m=>{const e=$('.err',app);e.textContent=m;if(m)e.scrollIntoView({block:'center'})};
 const plural=(n,a,b)=>n+' '+(n===1?a:b);
 
 function inicio(){sujo=false;const rs=DB.all();
-  const sit=r=>r.tipoReg==='rat'?(r.sig&&r.sigT?['','assinado']:['pend','falta assinatura']):['',plural(r.participantes.length,'participante','participantes')];
+  const pa=rs.find(r=>r.id===lerAberto());
   tela(`<h1>O que você vai registrar?</h1>
   ${discoOk?'':'<div class="aviso"><span><b>Este navegador não permite gravar.</b> Os dados somem ao fechar a página. Baixe os PDFs antes de sair.</span></div>'}
+  ${pa?`<div class="aviso bom"><span><b>Continuar de onde parou?</b><br>${pa.tipoReg==='rat'?'RAT':'Treinamento'}: ${esc(pa.unidade||'unidade não informada')}, ${esc(br(pa.data))}</span><span class="row"><button class="btn p" id="cont">Continuar</button><button class="btn lk" id="agn">Agora não</button></span></div>`:''}
   <div class="novos"><button class="novo" id="nt"><b>Treinamento</b><span>Lista de presença e avaliação de cada participante</span><i class="folhas" aria-hidden="true"><img src="${MINI.aval}" alt=""><img src="${MINI.lista}" alt=""></i></button>
   <button class="novo b" id="nr"><b>RAT</b><span>Visita e operação assistida na unidade</span><i class="folhas" aria-hidden="true"><img src="${MINI.rat}" alt=""></i></button></div>
-  <section class="bloco"><h2>Salvos neste aparelho</h2>${rs.length?`<ul class="lista">${rs.map(r=>`<li><button class="abre" data-abrir="${r.id}"><b>${esc(r.unidade||'Unidade não informada')}</b><small>${r.tipoReg==='rat'?'RAT':'Treinamento'} de ${esc(br(r.data))}, </small><small class="${sit(r)[0]}">${sit(r)[1]}</small></button><button class="ico" data-del="${r.id}" aria-label="Excluir ${esc(r.unidade||'registro')}">${ic('lixo')}</button></li>`).join('')}</ul>`:'<p class="vazio">Os treinamentos e RATs que você criar aparecem aqui.</p>'}</section>
-  <section class="bloco"><h2>Backup</h2><p class="sub">O arquivo contém nomes, CPF e assinaturas. Guarde em local restrito.</p><div class="row"><button class="btn" id="exp" ${rs.length?'':'disabled'}>Salvar backup</button><button class="btn" id="imp">Restaurar backup</button><input type="file" id="arq" accept=".json,application/json" hidden></div></section>`,null,
+  <section class="bloco"><h2>Salvos neste aparelho</h2>${rs.length?`<ul class="lista">${rs.map(r=>`<li><button class="abre" data-abrir="${r.id}"><b>${esc(r.unidade||'Unidade não informada')}</b><small>${r.tipoReg==='rat'?'RAT':'Treinamento'} de ${esc(br(r.data))}${r.tipoReg==='treino'&&r.participantes.length?', '+plural(r.participantes.length,'participante','participantes'):''}<br></small><small class="${situacao(r)[0]}">${situacao(r)[1]}</small></button><button class="ico" data-del="${r.id}" aria-label="Excluir ${esc(r.unidade||'registro')}">${ic('lixo')}</button></li>`).join('')}</ul>`:'<p class="vazio">Os treinamentos e RATs que você criar aparecem aqui.</p>'}</section>
+  <section class="bloco"><details class="orig"><summary>Vai trocar de celular ou quer uma cópia de segurança?</summary><p>Tudo que você preenche fica só neste aparelho. Aqui você guarda tudo em um arquivo e depois abre em outro aparelho.</p><p>O arquivo tem nomes, CPF e assinaturas. Não envie para outras pessoas.</p><div class="row" style="padding-bottom:16px"><button class="btn" id="exp" ${rs.length?'':'hidden'}>Guardar cópia de tudo</button><button class="btn" id="imp">Abrir cópia guardada</button><input type="file" id="arq" accept=".json,application/json" hidden></div></details></section>`,null,
   {t:'Formulários de treinamento',s:'Alternativa para quando o Vortex estiver fora do ar.'});
-  $('#nt').onclick=()=>{const u=rs.find(r=>r.instrutor)||{};const t={id:uid(),tipoReg:'treino',criado:Date.now(),instrutor:u.instrutor||'',unidade:'',data:hoje(),modulo:'',nivel:'01',participantes:[]};DB.put(t);treino(t)};
+  $('#nt').onclick=()=>{const u=rs.find(r=>r.instrutor)||{};const t={id:uid(),tipoReg:'treino',criado:Date.now(),instrutor:u.instrutor||'',unidade:'',data:hoje(),modulo:'',nivel:'01',participantes:[]};treino(t)};
   $('#nr').onclick=()=>novoRat();
+  if(pa){$('#cont').onclick=()=>pa.tipoReg==='rat'?rat(pa):pa.rasc?participante(pa,pa.rasc):treino(pa);$('#agn').onclick=()=>{aberto();inicio()}}
   $$('[data-abrir]').forEach(b=>b.onclick=()=>{const r=rs.find(x=>x.id===b.dataset.abrir);r.tipoReg==='rat'?rat(r):treino(r)});
-  $$('[data-del]').forEach(b=>b.onclick=async()=>{if(await ask('Excluir registro?','Os dados e as assinaturas deste registro serão apagados deste aparelho e não poderão ser recuperados. Confira se já baixou os PDFs.','Excluir')){DB.del(b.dataset.del);inicio()}});
-  $('#exp').onclick=()=>baixar(JSON.stringify({app:'om30-formularios',v:1,registros:DB.all()}),`backup-formularios-${hoje()}.json`,'application/json');
+  $$('[data-del]').forEach(b=>b.onclick=async()=>{const reg=rs.find(x=>x.id===b.dataset.del),nao=situacao(reg)[1].includes('não salvo');if(await ask(nao?'Excluir sem salvar o PDF?':'Excluir registro?',(nao?'O PDF deste registro ainda não foi salvo. ':'')+'Os dados e as assinaturas deste registro serão apagados deste aparelho e não poderão ser recuperados.','Excluir')){DB.del(b.dataset.del);inicio()}});
+  $('#exp').onclick=()=>baixar(JSON.stringify({app:'om30-formularios',v:1,registros:DB.all()}),`copia-visitas-${hoje()}.json`,'application/json');
   $('#imp').onclick=()=>$('#arq').click();
   $('#arq').onchange=async e=>{try{const j=JSON.parse(await e.target.files[0].text());if(j.app!=='om30-formularios'||!Array.isArray(j.registros))throw 0;const at=new Map(DB.all().map(r=>[r.id,r]));let n=0;
       for(const r of j.registros){if(!/^[a-z0-9]+$/.test(r.id)||!['rat','treino'].includes(r.tipoReg)||(r.tipoReg==='treino'&&!Array.isArray(r.participantes)))continue;const a=at.get(r.id);if(!a||a.alterado<r.alterado){DB.put(r);n++}}
-      inicio();toast(plural(n,'registro restaurado.','registros restaurados.'))}catch(_){toast('Este arquivo não é um backup válido.')}}}
+      inicio();toast(plural(n,'registro restaurado.','registros restaurados.'))}catch(_){toast('Este arquivo não é uma cópia feita por este app.')}}}
 
 const DOC='<p class="doc">Prefeitura de Guarujá, Contrato Nº 68/2021, Processo Nº 45709/2021<br>Sistema: Saúde Simples</p>';
 const OBJ='<details class="orig"><summary>Objetivo da lista de presença</summary><p>Este documento tem por objetivo, registrar a presença do colaborador da Prefeitura de Guarujá no treinamento ministrado pela OM30, referente ao Contrato Nº 68/2021 Processo Nº 45709/2021, juntamente com o nível de treinamento ao qual esse colaborador foi submetido.</p></details>';
 const INSTR='<details class="orig"><summary>Sobre esta avaliação</summary><p>Esse instrumento pretende avaliar o curso ou apresentação, considerando quatro aspectos fundamentais:</p><p>1º O treinamento ou apresentação;<br>2º Os materiais didáticos;<br>3º O instrutor;<br>4º A aplicabilidade do conteúdo em seu trabalho, dessa forma, auxiliando no aperfeiçoamento de nosso trabalho.</p></details>';
-function treino(t,fim=false){sujo=false;const n=t.participantes.length;
+function treino(t,fim=false){sujo=false;aberto(t.id);const n=t.participantes.length;
   const docs=n?`<section class="bloco"><h2>Salvar documentos</h2><p class="sub">${plural(n,'assinatura colhida','assinaturas colhidas')}. Salve quando todos tiverem assinado.</p><div class="row"><button class="btn ${fim?'p':''}" id="pl">Salvar lista de presença</button><button class="btn ${fim?'p':''}" id="pa">Salvar avaliações</button><button class="btn" id="cr">Criar RAT desta visita</button></div></section>`:'';
-  tela(`<h1>${n?esc(t.unidade):'Novo treinamento'}</h1>${n?'':'<p class="sub">Preencha uma vez. Vale para todos os participantes.</p>'}${DOC}${fim?docs:''}
+  tela(`<h1>${n?esc(t.unidade):'Novo treinamento'}</h1>${n?'':'<p class="sub">Preencha uma vez. Vale para todos os participantes.</p>'}${DOC}<p class="doc" id="salvo" role="status"></p>${t.rasc?`<div class="aviso"><span><b>${esc(t.rasc.p.nome||'Uma pessoa')}</b> não concluiu o preenchimento.</span><span class="row"><button class="btn p" id="rcont">Continuar</button><button class="btn lk" id="rdesc">Descartar</button></span></div>`:''}${fim?docs:''}
   <section class="bloco"><fieldset id="cab" ${n?'disabled':''}><div class="grid d">
    ${combo('instrutor','Instrutor(es)',t.instrutor,'i',120)}${combo('unidade','Unidade',t.unidade,'u',90)}
    ${combo('modulo','Módulo',t.modulo,'m',50)}${campo('data','Data',t.data,'type="date"')}</div>
@@ -415,45 +424,47 @@ function treino(t,fim=false){sujo=false;const n=t.participantes.length;
    ${n?'<button class="btn lk" id="corr" style="margin:12px 0 0 -14px">Corrigir dados</button>':''}<p class="err" role="alert"></p></section>
   ${n?`<section class="bloco"><h2>${plural(n,'participante','participantes')}</h2><ul class="lista">${t.participantes.map((p,i)=>`<li><span class="num">${i+1}</span><span class="abre"><b>${esc(p.nome)}</b><small>${esc(p.cargo)}</small></span><canvas data-s="${i}"></canvas><button class="ico" data-rm="${i}" aria-label="Remover ${esc(p.nome)}">${ic('lixo')}</button></li>`).join('')}</ul></section>
   ${fim?'':docs}`:''}
-  <div class="barra"><button class="btn ${fim?'':'p'} g" id="colher">${fim?'Colher mais assinaturas':n?'Próxima pessoa':'Colher assinaturas'}</button></div>`,['Início',inicio],
+  <div class="barra"><button class="btn ${fim?'':'p'} g" id="colher">${fim?'Colher mais assinaturas':n?'Próxima pessoa':'Colher assinaturas'}</button></div>`,['Início',()=>{aberto();inicio()}],
   {t:'Treinamento',s:n?br(t.data)+', '+t.modulo:''});
-  ligar($('#cab'),t,()=>DB.put(t));
+  ligar($('#cab'),t,()=>{delete t.pdf;DB.put(t);salvoAs()});
+  if(t.rasc){$('#rcont').onclick=()=>participante(t,t.rasc);$('#rdesc').onclick=async()=>{if(await ask('Descartar preenchimento?','O que esta pessoa preencheu será apagado.','Descartar')){delete t.rasc;DB.put(t);treino(t,fim)}}}
+  const salvou=k=>()=>{t.pdf={...t.pdf,[k]:Date.now()};DB.put(t)};
   const falta=()=>{const f=[['instrutor','instrutor'],['unidade','unidade'],['data','data'],['modulo','módulo']].filter(x=>!(t[x[0]]||'').trim()).map(x=>x[1]);mostrarErro(f.length?'Preencha: '+f.join(', ')+'.':'');return f.length};
   $$('[data-s]').forEach(c=>miniatura(c,t.participantes[c.dataset.s].sig));
-  $('#colher').onclick=()=>{if(!falta())participante(t)};
+  $('#colher').onclick=async()=>{if(falta())return;if(t.rasc&&!await ask('Começar outra pessoa?',`O preenchimento de ${t.rasc.p.nome||'uma pessoa'} não foi concluído e será apagado.`,'Começar outra','Voltar'))return;delete t.rasc;DB.put(t);participante(t)};
   if(!n)return;
   $('#corr').onclick=async()=>{if(await ask('Corrigir dados?','Já há assinaturas colhidas com estes dados. A correção vale para todos os documentos deste treinamento.','Corrigir')){$('#cab').disabled=false;$('#corr').remove()}};
   $$('[data-rm]').forEach(b=>b.onclick=async()=>{const p=t.participantes[b.dataset.rm];if(await ask('Remover participante?',`A avaliação e a assinatura de ${p.nome} serão apagadas.`,'Remover')){t.participantes.splice(b.dataset.rm,1);DB.put(t);treino(t)}});
-  $('#pl').onclick=e=>{if(!falta())gerar(e.target,()=>pdfLista(t),nomeArq(t.data,'Lista de presença',t.unidade))};
-  $('#pa').onclick=e=>{if(!falta())gerar(e.target,()=>pdfAval(t,t.participantes),nomeArq(t.data,'Avaliações',t.unidade))};
+  $('#pl').onclick=e=>{if(!falta())gerar(e.target,()=>pdfLista(t),nomeArq(t.data,'Lista de presença',t.unidade),false,salvou('lista'))};
+  $('#pa').onclick=e=>{if(!falta())gerar(e.target,()=>pdfAval(t,t.participantes),nomeArq(t.data,'Avaliações',t.unidade),false,salvou('aval'))};
   $('#cr').onclick=()=>novoRat({resp:t.instrutor,unidade:t.unidade,data:t.data,trein:'Sim',mods:MODS.map(m=>m[0]).filter(m=>m===t.modulo)})}
 
-function participante(t){sujo=false;const p={id:uid(),nome:'',cargo:'',modulo:t.modulo,av:[null,null,null,null,null],coment:''};let q;
-  const sair=['Sair',async()=>{if(!sujo||await ask('Sair sem concluir?','Os dados deste participante ainda não foram salvos.','Sair','Continuar'))treino(t)}];
+function participante(t,rasc){sujo=false;aberto(t.id);let etapa=rasc?rasc.etapa:0;const p=rasc?rasc.p:{id:uid(),nome:'',cargo:'',modulo:t.modulo,av:[null,null,null,null,null],coment:''};let q;const guarda=()=>{if(p.nome||p.cargo||p.coment||p.av.some(x=>x!==null)){t.rasc={p,etapa};DB.put(t)}};
+  const sair=['Sair',async()=>{if(!t.rasc||await ask('Sair sem concluir?','O que foi preenchido fica guardado para continuar depois. A assinatura só vale depois de concluir.','Sair','Continuar'))treino(t)}];
   const rail=i=>({s:t.unidade+', '+br(t.data),nos:['Dados','Avaliação','Assinatura'].map((x,j)=>[x,j<i?'ok':j===i?'at':''])});
   const barra=(ir,volta)=>`<div class="barra">${volta?'<button class="btn g" id="ant">Voltar</button>':''}<button class="btn p g" id="ir">${ir}</button></div>`;
-  function p1(){tela(`<h1>Seus dados</h1><p class="sub">Eles aparecem na lista de presença e na sua avaliação.</p>${OBJ}<section class="bloco" id="fm"><div class="grid d">${campo('nome','Nome completo',p.nome,'data-full maxlength="100" autocapitalize="words"')}${campo('cargo','Cargo',p.cargo,'maxlength="50" autocapitalize="sentences"')}${combo('modulo','Módulo',p.modulo,'m',50)}</div><p class="err" role="alert"></p></section>${barra('Continuar')}`,sair,rail(0));
-    ligar($('#fm'),p,()=>sujo=true);
+  function p1(){etapa=0;guarda();tela(`<h1>Seus dados</h1><p class="sub">Eles aparecem na lista de presença e na sua avaliação.</p>${OBJ}<section class="bloco" id="fm"><div class="grid d">${campo('nome','Nome completo',p.nome,'data-full maxlength="100" autocapitalize="words"')}${campo('cargo','Cargo',p.cargo,'maxlength="50" autocapitalize="sentences"')}${combo('modulo','Módulo',p.modulo,'m',50)}</div><p class="err" role="alert"></p></section>${barra('Continuar')}`,sair,rail(0));
+    ligar($('#fm'),p,guarda);
     $('#ir').onclick=async()=>{p.nome=p.nome.trim().replace(/\s+/g,' ');if(p.nome.split(' ').length<2)return mostrarErro('Informe seu nome completo.');if(!p.cargo.trim()||!p.modulo.trim())return mostrarErro('Preencha o cargo e o módulo.');
       if(t.participantes.some(x=>x.nome.toLowerCase()===p.nome.toLowerCase())&&!await ask('Nome já registrado','Já existe uma assinatura com este nome neste treinamento. Deseja continuar?','Continuar'))return;p2_()}}
-  function p2_(){tela(`<h1>Como foi o treinamento?</h1><p class="sub">Expresse sua opinião verdadeira. Avaliação de preenchimento obrigatório. Escolha a resposta que estiver mais próxima de sua opinião.</p>${INSTR}<div id="fm">${PERG.map((x,i)=>`<section class="perg">${i&&PERG[i-1][0]===x[0]?'':`<h2 class="asp">${x[0]}</h2>`}<p class="q">${'ABAAA'[i]}) ${x[1]}</p><div class="av" data-q="${i}">${NOTAS.map((n,j)=>`<button type="button" class="chip" data-n="${j}" aria-pressed="${p.av[i]===j}">${FACE[j]}${n}</button>`).join('')}</div></section>`).join('')}
+  function p2_(){etapa=1;guarda();tela(`<h1>Como foi o treinamento?</h1><p class="sub">Expresse sua opinião verdadeira. Avaliação de preenchimento obrigatório. Escolha a resposta que estiver mais próxima de sua opinião.</p>${INSTR}<div id="fm">${PERG.map((x,i)=>`<section class="perg">${i&&PERG[i-1][0]===x[0]?'':`<h2 class="asp">${x[0]}</h2>`}<p class="q">${'ABAAA'[i]}) ${x[1]}</p><div class="av" data-q="${i}">${NOTAS.map((n,j)=>`<button type="button" class="chip" data-n="${j}" aria-pressed="${p.av[i]===j}">${FACE[j]}${n}</button>`).join('')}</div></section>`).join('')}
     <section class="perg"><label class="f"><span class="q" style="display:block">5º Sugestões/Comentários</span><textarea data-k="coment" rows="3" maxlength="1500" placeholder="Opcional">${esc(p.coment)}</textarea></label></section><p class="err" role="alert"></p></div>${barra('Continuar',1)}`,sair,rail(1));
-    ligar($('#fm'),p,()=>sujo=true);
-    $$('[data-q]').forEach(g=>g.onclick=e=>{const b=e.target.closest('[data-n]');if(!b)return;p.av[g.dataset.q]=+b.dataset.n;sujo=true;$$('.chip',g).forEach(x=>x.setAttribute('aria-pressed',x===b))});
+    ligar($('#fm'),p,guarda);
+    $$('[data-q]').forEach(g=>g.onclick=e=>{const b=e.target.closest('[data-n]');if(!b)return;p.av[g.dataset.q]=+b.dataset.n;guarda();$$('.chip',g).forEach(x=>x.setAttribute('aria-pressed',x===b))});
     $('#ant').onclick=p1;$('#ir').onclick=()=>{const f=p.av.filter(x=>x===null).length;if(!f)return p3();$('.err').textContent=f===1?'Falta responder 1 pergunta.':`Faltam responder ${f} perguntas.`;$$('.perg')[p.av.indexOf(null)].scrollIntoView({behavior:'smooth',block:'center'});toast($('.err').textContent)}}
-  function p3(){tela(`<h1>${esc(p.nome)}</h1><p>Confirmo minha presença no treinamento de ${esc(p.modulo)} em ${esc(br(t.data))} e as respostas da minha avaliação. A assinatura vale para os dois documentos.</p><div class="padcab"><b style="font-weight:600">Assinatura</b><span><button class="btn lk" id="df">Desfazer</button><button class="btn lk" id="lp">Limpar</button></span></div><div class="pad"></div><p class="err" role="alert"></p>${barra('Concluir',1)}`,sair,{...rail(2),assina:1});
+  function p3(){etapa=2;guarda();tela(`<h1>${esc(p.nome)}</h1><p>Confirmo minha presença no treinamento de ${esc(p.modulo)} em ${esc(br(t.data))} e as respostas da minha avaliação. A assinatura vale para os dois documentos.</p><div class="padcab"><b style="font-weight:600">Assinatura</b><span><button class="btn lk" id="df">Desfazer</button><button class="btn lk" id="lp">Limpar</button></span></div><div class="pad"></div><p class="err" role="alert"></p>${barra('Concluir',1)}`,sair,{...rail(2),assina:1});
     q=quadro($('.pad'));$('#lp').onclick=q.limpar;$('#df').onclick=q.desfazer;$('#ant').onclick=p2_;
-    $('#ir').onclick=()=>{if(!q.ok())return mostrarErro('Assine no quadro antes de concluir.');p.sig=q.valor();p.assinadoEm=Date.now();t.participantes.push(p);DB.put(t);sujo=false;
+    $('#ir').onclick=()=>{if(!q.ok())return mostrarErro('Assine no quadro antes de concluir.');p.sig=q.valor();p.assinadoEm=Date.now();t.participantes.push(p);delete t.rasc;DB.put(t);
       const k=t.participantes.length;tela(`<div class="fim"><h1>Obrigado!</h1><p>Sua assinatura foi registrada.</p><p class="sub">${k===1?'1 pessoa já assinou':k+' pessoas já assinaram'}. Passe o aparelho para a próxima ou devolva ao instrutor.</p></div><div class="barra"><button class="btn g" id="enc">Finalizar</button><button class="btn p g" id="prox">Próxima pessoa</button></div>`,null,rail(3));
       $('#prox').onclick=()=>participante(t);$('#enc').onclick=()=>treino(t,true)}}
-  p1()}
+  [p1,p2_,p3][etapa]()}
 
-function novoRat(x={}){const u=DB.all().find(r=>r.resp||r.instrutor)||{};const r={id:uid(),tipoReg:'rat',criado:Date.now(),resp:u.resp||u.instrutor||'',data:hoje(),unidade:'',setores:[],mods:[],...x};DB.put(r);rat(r)}
+function novoRat(x={}){const u=DB.all().find(r=>r.resp||r.instrutor)||{};const r={id:uid(),tipoReg:'rat',criado:Date.now(),resp:u.resp||u.instrutor||'',data:hoje(),unidade:'',setores:[],mods:[],...x};if(Object.keys(x).length)DB.put(r);rat(r)}
 const cpfOk=v=>{const c=(v||'').replace(/\D/g,'');if(c.length!==11||/^(\d)\1+$/.test(c))return false;for(const n of[9,10]){let s=0;for(let i=0;i<n;i++)s+=c[i]*(n+1-i);if((s*10%11)%10!=c[n])return false}return true};
-function rat(r){sujo=false;const trava=r.sig||r.sigT,pronto=r.sig&&r.sigT,tem=k=>!!(r[k]||'').trim();
+function rat(r){sujo=false;aberto(r.id);const trava=r.sig||r.sigT,pronto=r.sig&&r.sigT,tem=k=>!!(r[k]||'').trim();
   const S=[['Visita',()=>tem('resp')&&tem('unidade')&&r.data&&r.ini&&r.fim&&r.tipo&&tem('motivo')&&r.situ],['Setores',()=>(r.setores||[]).length],['Equipamentos',()=>r.equip],['Treinamentos',()=>SN.every(s=>r[s[0]])],['Módulos',()=>(r.mods||[]).length],['Profissionais',()=>tem('prof')],['Observações',()=>tem('obs')],['Assinaturas',()=>r.sig&&r.sigT]];
   const sec=(i,ti,h)=>`<section class="bloco" id="s${i}"><h2>${ti}</h2>${h}</section>`;
-  tela(`<h1>${pronto?'RAT assinado':'Formulário Operação Assistida'}</h1><p class="doc">Prefeitura de Guarujá, Contrato nº 417/2021</p>${trava?`<div class="aviso ${pronto?'bom':''}"><span>${pronto?'Tudo certo. Você já pode enviar uma cópia ao gerente da unidade.':'Travado para edição porque já tem assinatura.'}</span><button class="btn" id="reab">Reabrir para editar</button></div>`:''}
+  tela(`<h1>${pronto?'RAT assinado':'Formulário Operação Assistida'}</h1><p class="doc">Prefeitura de Guarujá, Contrato nº 417/2021</p><p class="doc" id="salvo" role="status"></p>${trava?`<div class="aviso ${pronto?'bom':''}"><span>${pronto?'Tudo certo. Você já pode enviar uma cópia ao gerente da unidade.':'Travado para edição porque já tem assinatura.'}</span><button class="btn" id="reab">Reabrir para editar</button></div>`:''}
   <fieldset id="fs" ${trava?'disabled':''}>
   ${sec(1,'1. Identificação da Visita',`<div class="grid d">${combo('resp','Responsável técnico',r.resp,'i',90)}${combo('unidade','Unidade de Saúde',r.unidade,'u',90)}${campo('data','Data',r.data,'type="date"')}<div class="grid" style="grid-template-columns:1fr 1fr">${campo('ini','Permanência: das',r.ini,'type="time"')}${campo('fim','às',r.fim,'type="time"')}</div></div>
    <p class="q">Tipo de Visita</p>${chips('tipo',TIPO.map(o=>o[0]),r.tipo)}<div style="height:20px"></div>${area('motivo','Motivo da Visita',r.motivo,2)}<p class="q">Situação</p>${chips('situ',SITU.map(o=>o[0]),r.situ)}<div data-se="just" style="margin-top:18px">${area('just','Justificativa (se não atendido)',r.just,2)}</div>`)}
@@ -465,18 +476,18 @@ function rat(r){sujo=false;const trava=r.sig||r.sigT,pronto=r.sig&&r.sigT,tem=k=
   ${sec(7,'7. Observações Gerais',area('obs','Observações',r.obs,5))}
   <section class="bloco" id="s8"><h2>Assinatura</h2><div class="grid d">${campo('nome','Nome',r.nome,'maxlength="80" autocapitalize="words"')}${campo('cpf','CPF',r.cpf,'inputmode="numeric" maxlength="14"')}</div></section></fieldset>
   <section class="bloco" style="border-top:0;padding-top:0"><div class="grid d"><div><b style="font-weight:500">Assinatura</b><canvas class="sig" id="c1"></canvas><button class="btn ${r.sig?'':'p'}" id="a1">${r.sig?'Refazer':'Assinar'}</button></div><div><b style="font-weight:500">Responsável Técnico</b><canvas class="sig" id="c2"></canvas><button class="btn ${r.sigT?'':'p'}" id="a2">${r.sigT?'Refazer':'Assinar'}</button></div></div><p class="err" role="alert"></p></section>
-  <div class="barra"><button class="btn g ${pronto?'p':''}" id="pr" style="flex:1">${ic('envia')}Salvar ou enviar cópia</button></div>`,['Início',inicio],
+  <div class="barra"><button class="btn g ${pronto?'p':''}" id="pr" style="flex:1">${ic('envia')}Salvar ou enviar cópia</button></div>`,['Início',()=>{aberto();inicio()}],
   {t:'RAT',s:trava?r.unidade+', '+br(r.data):'',sec:1,nos:S.map((x,i)=>[x[0],x[1]()?'ok':'','s'+(i+1)])});
   const cond=()=>{$('[data-se=just]').hidden=r.situ!=='Não foi atendido';$('[data-se=outros]').hidden=!(r.setores||[]).includes('Outros');$('[data-se=insumo]').hidden=r.insumo!=='Sim';$$('.nos li').forEach((l,i)=>l.className=S[i][1]()?'ok':'')};cond();
-  ligar($('#fs'),r,()=>{DB.put(r);cond()});miniatura($('#c1'),r.sig);miniatura($('#c2'),r.sigT);
+  ligar($('#fs'),r,()=>{DB.put(r);cond();salvoAs()});miniatura($('#c1'),r.sig);miniatura($('#c2'),r.sigT);
   const pend=()=>{const f=[];if(!tem('resp'))f.push('responsável técnico');if(!tem('unidade'))f.push('unidade');if(!r.data)f.push('data');if(!r.ini||!r.fim)f.push('horário');if(!r.tipo)f.push('tipo de visita');if(!tem('motivo'))f.push('motivo');
     if(!r.situ)f.push('situação');if(r.situ==='Não foi atendido'&&!tem('just'))f.push('justificativa');if(!tem('nome'))f.push('nome');if(!cpfOk(r.cpf))f.push(r.cpf?'CPF válido':'CPF');return f};
-  const assinar=async(k,ti,tx)=>{const f=pend();if(f.length)return mostrarErro('Antes de assinar, preencha: '+f.join(', ')+'.');const s=await pedirAssinatura(ti,tx);if(!s)return;const y=scrollY;r[k]=s;r[k+'Em']=Date.now();DB.put(r);rat(r);if(!(r.sig&&r.sigT))scrollTo(0,y+80)};
+  const assinar=async(k,ti,tx)=>{const f=pend();if(f.length)return mostrarErro('Antes de assinar, preencha: '+f.join(', ')+'.');const s=await pedirAssinatura(ti,tx);if(!s)return;const y=scrollY;r[k]=s;r[k+'Em']=Date.now();delete r.pdfEm;DB.put(r);rat(r);if(!(r.sig&&r.sigT))scrollTo(0,y+80)};
   $('#a1').onclick=()=>assinar('sig',r.nome||'Assinatura','Assine para confirmar as informações desta visita.');
   $('#a2').onclick=()=>assinar('sigT',r.resp||'Responsável técnico','Assinatura do responsável técnico.');
-  if(trava)$('#reab').onclick=async()=>{if(await ask('Reabrir formulário?','As assinaturas serão apagadas e precisarão ser colhidas de novo.','Reabrir')){for(const k of['sig','sigEm','sigT','sigTEm'])delete r[k];DB.put(r);rat(r)}};
+  if(trava)$('#reab').onclick=async()=>{if(await ask('Reabrir formulário?','As assinaturas serão apagadas e precisarão ser colhidas de novo.','Reabrir')){for(const k of['sig','sigEm','sigT','sigTEm','pdfEm'])delete r[k];DB.put(r);rat(r)}};
   $('#pr').onclick=async e=>{const b=e.currentTarget,f=pend();if(!r.sig)f.push('assinatura');if(!r.sigT)f.push('assinatura do responsável técnico');
-    if(f.length&&!await ask('Há itens pendentes','Falta: '+f.join(', ')+'.','Gerar assim mesmo','Voltar'))return;gerar(b,()=>pdfRat(r),nomeArq(r.data,'RAT',r.unidade),true)}}
+    if(f.length&&!await ask('Há itens pendentes','Falta: '+f.join(', ')+'.','Gerar assim mesmo','Voltar'))return;gerar(b,()=>pdfRat(r),nomeArq(r.data,'RAT',r.unidade),true,()=>{if(r.sig&&r.sigT){r.pdfEm=Date.now();DB.put(r)}})}}
 
 /* O botão "voltar" do aparelho não deve expor os dados dos outros participantes nem perder a coleta */
 history.pushState(1,'');addEventListener('popstate',()=>{history.pushState(1,'');const v=$('#volta');if(v&&!$('dialog'))v.click()});

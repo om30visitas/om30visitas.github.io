@@ -1,4 +1,4 @@
-const C='om30-formularios-cf293b3d13',A=['./','manifest.webmanifest','icone-192.png','icone-512.png','icone-180.png'];
+const C='om30-formularios-0163416deb',A=['./','manifest.webmanifest','icone-192.png','icone-512.png','icone-180.png'];
 addEventListener('install',e=>e.waitUntil(caches.open(C).then(c=>c.addAll(A.map(u=>new Request(u,{cache:'reload'})))).then(()=>skipWaiting())));
 addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x.startsWith('om30-formularios-')&&x!==C).map(x=>caches.delete(x)))).then(()=>clients.claim())));
 addEventListener('fetch',e=>{if(e.request.method!=='GET'||new URL(e.request.url).origin!==location.origin)return;
