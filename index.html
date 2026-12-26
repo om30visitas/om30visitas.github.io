@@ -225,7 +225,7 @@ function ask(titulo,texto,sim,nao='Cancelar'){return new Promise(ok=>{const d=do
   d.onclose=()=>{d.remove();ok(d.returnValue==='1')};d.showModal()})}
 
 /* ---------- Assinatura ---------- */
-const TINTA='#14286e';
+const TINTA='#000000';
 function traco(ctx,s,k,dx,dy){ctx.strokeStyle=ctx.fillStyle=TINTA;ctx.lineCap='round';
   if(s.length===1){ctx.beginPath();ctx.arc(s[0][0]*k+dx,s[0][1]*k+dy,s[0][2]*k*.6,0,7);ctx.fill();return}
   for(let i=1;i<s.length;i++){ctx.beginPath();ctx.lineWidth=Math.max(.6,s[i][2]*k);ctx.moveTo(s[i-1][0]*k+dx,s[i-1][1]*k+dy);ctx.lineTo(s[i][0]*k+dx,s[i][1]*k+dy);ctx.stroke()}}
@@ -268,7 +268,7 @@ function pedirAssinatura(titulo,texto){return new Promise(ok=>{const d=document.
 const H=842;
 async function novoPdf(){const L=PDFLib,doc=await L.PDFDocument.create();
   const f=await doc.embedFont(L.StandardFonts.Helvetica),fb=await doc.embedFont(L.StandardFonts.HelveticaBold);
-  const cor=L.rgb(.08,.16,.43),preto=L.rgb(0,0,0),cache={};
+  const cor=L.rgb(0,0,0),preto=L.rgb(0,0,0),cache={};
   const limpa=s=>[...String(s??'').normalize('NFC').replace(/\t/g,' ').replace(/\r/g,'')].map(c=>{if(c==='\n')return c;try{f.encodeText(c);return c}catch(e){return ''}}).join('');
   const lc=new Map(),larg=(t,z,ff=f)=>{let n=0;for(const c of t){const k=(ff===f?'n':'b')+c;if(!lc.has(k))lc.set(k,ff.widthOfTextAtSize(c,1000));n+=lc.get(k)}return n*z/1000}; // soma por letra: o desenho não aplica kerning
   const quebra=(t,w,z)=>{const out=[];for(const par of limpa(t).split('\n')){let l='';
@@ -402,7 +402,6 @@ function inicio(){sujo=false;const rs=DB.all();
       for(const r of j.registros){if(!/^[a-z0-9]+$/.test(r.id)||!['rat','treino'].includes(r.tipoReg)||(r.tipoReg==='treino'&&!Array.isArray(r.participantes)))continue;const a=at.get(r.id);if(!a||a.alterado<r.alterado){DB.put(r);n++}}
       inicio();toast(plural(n,'registro restaurado.','registros restaurados.'))}catch(_){toast('Este arquivo não é um backup válido.')}}}
 
-const NIVEIS=[['01','Treinamento inicial','Treinamento básico visa à operação e será disponibilizado a todos os usuários de cada módulo atendido'],['02','Treinamento avançado','Treinamento avançado terá alcance para os gestores responsáveis de cada área atendida pelo Sistema'],['03','Treinamento técnico','O treinamento técnico será voltado à equipe de Tecnologia da Informação']];
 const DOC='<p class="doc">Prefeitura de Guarujá, Contrato Nº 68/2021, Processo Nº 45709/2021<br>Sistema: Saúde Simples</p>';
 const OBJ='<details class="orig"><summary>Objetivo da lista de presença</summary><p>Este documento tem por objetivo, registrar a presença do colaborador da Prefeitura de Guarujá no treinamento ministrado pela OM30, referente ao Contrato Nº 68/2021 Processo Nº 45709/2021, juntamente com o nível de treinamento ao qual esse colaborador foi submetido.</p></details>';
 const INSTR='<details class="orig"><summary>Sobre esta avaliação</summary><p>Esse instrumento pretende avaliar o curso ou apresentação, considerando quatro aspectos fundamentais:</p><p>1º O treinamento ou apresentação;<br>2º Os materiais didáticos;<br>3º O instrutor;<br>4º A aplicabilidade do conteúdo em seu trabalho, dessa forma, auxiliando no aperfeiçoamento de nosso trabalho.</p></details>';
@@ -412,7 +411,7 @@ function treino(t,fim=false){sujo=false;const n=t.participantes.length;
   <section class="bloco"><fieldset id="cab" ${n?'disabled':''}><div class="grid d">
    ${combo('instrutor','Instrutor(es)',t.instrutor,'i',120)}${combo('unidade','Unidade',t.unidade,'u',90)}
    ${combo('modulo','Módulo',t.modulo,'m',50)}${campo('data','Data',t.data,'type="date"')}</div>
-   <p class="q">Nível conforme edital</p><div class="chips niv" data-c="nivel">${NIVEIS.map(n=>`<button type="button" class="chip" data-v="${n[0]}" aria-pressed="${t.nivel===n[0]}"><b>Nível ${n[0]}: ${n[1]}</b><span>${n[2]}</span></button>`).join('')}</div></fieldset>
+   </fieldset>
    ${n?'<button class="btn lk" id="corr" style="margin:12px 0 0 -14px">Corrigir dados</button>':''}<p class="err" role="alert"></p></section>
   ${n?`<section class="bloco"><h2>${plural(n,'participante','participantes')}</h2><ul class="lista">${t.participantes.map((p,i)=>`<li><span class="num">${i+1}</span><span class="abre"><b>${esc(p.nome)}</b><small>${esc(p.cargo)}</small></span><canvas data-s="${i}"></canvas><button class="ico" data-rm="${i}" aria-label="Remover ${esc(p.nome)}">${ic('lixo')}</button></li>`).join('')}</ul></section>
   ${fim?'':docs}`:''}
