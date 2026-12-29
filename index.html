@@ -181,7 +181,7 @@ body.assina{height:100vh;height:100dvh}
 .ico+.ico{margin-left:-8px}.ico:disabled{opacity:.4}
 
 .envio .ops{display:grid;gap:12px;margin:18px 0 10px}
-.op{display:flex;align-items:center;justify-content:space-between;gap:14px;width:100%;min-height:76px;padding:14px 18px;border:1px solid var(--linha);border-radius:18px;background:#fff;color:inherit;text-align:left}
+.op{display:flex;align-items:center;justify-content:space-between;gap:14px;width:100%;min-height:64px;padding:14px 18px;border:1px solid var(--linha);border-radius:18px;background:#fff;color:inherit;text-align:left}
 .op b{display:block;font-size:18px;font-weight:600}.op small{display:block;font-size:15px;color:var(--mudo);margin-top:2px}.op svg{width:22px;height:22px;flex:none;color:var(--vinho);transform:rotate(180deg)}
 @media(hover:hover){.op:hover{background:var(--rosa);border-color:var(--vinho)}}
 .envio>.btn.lk{display:block;margin:0 auto}
@@ -543,8 +543,8 @@ async function pdfCarro(r){const a=await novoPdf(),L=PDFLib,vinho=L.rgb(.392,0,.
 
 // Enviar direto da lista: RAT assinada (Vortex e GLPI) e carro com a saída assinada (Vortex).
 const temEnvio=r=>r.tipoReg==='rat'?!!(r.sig&&r.sigT):r.tipoReg==='carro'&&!!r.sigI;
-function escolherEnvio(r){const vx='Só no computador',ops=r.tipoReg==='rat'?[['g','GLPI','Abre já preenchido',r.glpiEm],['v','Vortex',vx,r.vxV]]:[['s','Saída para o Vortex',vx,r.vxS],...(r.sigF?[['c','Chegada para o Vortex',vx,r.lancado]]:[])];
-  const d=document.createElement('dialog');d.className='m envio';d.innerHTML=`<h2>${r.tipoReg==='rat'?'Enviar RAT para':'Enviar uso do carro'}</h2><div class="ops">${ops.map(([k,n,t,q])=>`<button class="op" data-op="${k}"><span><b>${n}</b><small>${q?'Enviado em '+quando(q):t}</small></span>${ic('seta')}</button>`).join('')}</div><button class="btn lk" data-op="">Cancelar</button>`;
+function escolherEnvio(r){const ops=r.tipoReg==='rat'?[['g','GLPI',r.glpiEm],['v','Vortex',r.vxV]]:[['s','Saída para o Vortex',r.vxS],...(r.sigF?[['c','Chegada para o Vortex',r.lancado]]:[])];
+  const d=document.createElement('dialog');d.className='m envio';d.innerHTML=`<h2>${r.tipoReg==='rat'?'Enviar RAT para':'Enviar uso do carro'}</h2><div class="ops">${ops.map(([k,n,q])=>`<button class="op" data-op="${k}"><span><b>${n}</b>${q?`<small>Enviado em ${quando(q)}</small>`:''}</span>${ic('seta')}</button>`).join('')}</div><button class="btn lk" data-op="">Cancelar</button>`;
   document.body.append(d);d.onclose=()=>d.remove();d.onclick=e=>{const b=e.target.closest('[data-op]');if(!b)return;const k=b.dataset.op;d.close();if(k==='g')enviarGlpi(r);else if(k)enviarVortex(r,k)};d.showModal()}
 // Só registros completos têm PDF para baixar na lista.
 const temPdf=r=>r.tipoReg==='treino'?!!r.participantes.length&&['instrutor','unidade','data','modulo'].every(k=>(r[k]||'').trim()):r.tipoReg==='rat'?!!(r.sig&&r.sigT):!!(r.sigI&&r.sigF);
@@ -646,7 +646,7 @@ function rat(r){sujo=false;aberto(r.id);const trava=r.sig||r.sigT,pronto=r.sig&&
   ${sec(7,'7. Observações Gerais',area('obs','Observações',r.obs,5))}
   <section class="bloco" id="s8"><h2>Assinatura</h2><div class="grid d">${campo('nome','Nome',r.nome,'maxlength="80" autocapitalize="words"')}${campo('cpf','CPF',r.cpf,'inputmode="numeric" maxlength="14"')}</div></section></fieldset>
   <section class="bloco" style="border-top:0;padding-top:0"><div class="grid d"><div><b style="font-weight:500">Assinatura</b><canvas class="sig" id="c1"></canvas><button class="btn ${r.sig?'':'p'}" id="a1">${r.sig?'Refazer':'Assinar'}</button></div><div><b style="font-weight:500">Responsável Técnico</b><canvas class="sig" id="c2"></canvas><button class="btn ${r.sigT?'':'p'}" id="a2">${r.sigT?'Refazer':'Assinar'}</button></div></div><p class="err" role="alert"></p></section>
-  ${pronto?`<section class="bloco" id="env"><h2>Enviar</h2><p>O GLPI abre com o chamado preenchido. O Vortex é só no computador, com o script.</p><div class="row"><button class="btn" id="evx">${r.vxV?'Enviar de novo para o Vortex':'Enviar para o Vortex'}</button><button class="btn" id="egl">${r.glpiEm?'Abrir de novo no GLPI':'Enviar para o GLPI'}</button></div>${r.vxV||r.glpiEm?`<p class="sub">${[r.vxV&&'Lançada no Vortex em '+quando(r.vxV),r.glpiEm&&'Aberta no GLPI em '+quando(r.glpiEm)].filter(Boolean).join('. ')}.</p>`:''}</section>`:''}
+  ${pronto?`<section class="bloco" id="env"><h2>Enviar</h2><div class="row"><button class="btn" id="evx">${r.vxV?'Enviar de novo para o Vortex':'Enviar para o Vortex'}</button><button class="btn" id="egl">${r.glpiEm?'Abrir de novo no GLPI':'Enviar para o GLPI'}</button></div>${r.vxV||r.glpiEm?`<p class="sub">${[r.vxV&&'Lançada no Vortex em '+quando(r.vxV),r.glpiEm&&'Aberta no GLPI em '+quando(r.glpiEm)].filter(Boolean).join('. ')}.</p>`:''}</section>`:''}
   <div class="barra duas"><button class="btn g ${pronto&&!r.pdfEm?'p':''}" id="pr">${ic('envia')}${pronto&&r.pdfEm?'Enviar de novo':'Salvar ou enviar cópia'}</button>${pronto?`<button class="btn g ${r.pdfEm?'p':''}" id="sair">${r.pdfEm?'Concluir e voltar ao início':'Voltar ao início'}</button>`:''}</div>`,['Início',()=>{aberto();inicio()}],
   {t:'RAT',s:trava?r.unidade+', '+br(r.data):'',sec:1,nos:S.map((x,i)=>[x[0],x[1]()?'ok':'','s'+(i+1)])});
   const cond=()=>{$('[data-se=just]').hidden=r.situ!=='Não foi atendido';$('[data-se=outros]').hidden=!(r.setores||[]).includes('Outros');$('[data-se=insumo]').hidden=r.insumo!=='Sim';$$('.nos li').forEach((l,i)=>l.className=S[i][1]()?'ok':'')};cond();
