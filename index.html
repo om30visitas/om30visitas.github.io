@@ -445,22 +445,35 @@ const GLPI_LOCAL={"AMB REF EM ESPECIALIDADES E SAUDE DA MULHER ARE GUARUJA":2099
 function urlGlpi(r){const T=v=>String(v==null?'':v).trim(),tipo=T(r.tipo),un=T(r.unidade),mot=T(r.motivo),mod=(r.mods||[]).find(x=>GLPI_CAT[x]);
   const base=[tipo,un].filter(Boolean).join(' - ').length,um=mot.replace(/\s+/g,' '),cabe=Math.max(0,252-base),motT=um.length>cabe?um.slice(0,Math.max(0,cabe-1)).trimEnd()+'…':um;
   const min=h=>{const p=/^(\d\d):(\d\d)$/.exec(h||'');return p?+p[1]*60+ +p[2]:NaN},dur=min(r.fim)-min(r.ini);
-  const monta=n=>{const m=mot.length>n?mot.slice(0,n).trimEnd()+'…':mot,q={entities_id:567,type:2,status:5,itilcategories_id:mod?GLPI_CAT[mod]:89,name:[tipo,motT,un].filter(Boolean).join(' - '),
-      content:(m?`<p>${esc(m).replace(/\r\n?|\n/g,'<br>')}</p>`:'')+`<p>Visita à unidade ${esc(un)}. RAT em anexo.</p>`,date:`${r.data} ${r.ini}:00`};
+  // Descrição em partes: só entra o que foi preenchido. CPF e assinatura ficam só no PDF.
+  const parte=(tit,l)=>{l=l.filter(x=>T(x[1]));return l.length?`<h3>${tit}</h3><p>${l.map(([a,b])=>`<b>${a}:</b> ${esc(T(b))}`).join('<br>')}</p>`:''},livre=(tit,v)=>v?`<h3>${tit}</h3><p>${esc(v).replace(/\r\n?|\n/g,'<br>')}</p>`:'';
+  const monta=n=>{let falta=n;const corta=v=>{v=T(v);const p=v.slice(0,falta);falta-=p.length;return p.length<v.length?p.trimEnd()+'… (completo no PDF da RAT)':p};
+    const m=corta(r.motivo),prof=corta(r.prof),obs=corta(r.obs),q={entities_id:567,type:2,status:5,itilcategories_id:mod?GLPI_CAT[mod]:89,name:[tipo,motT,un].filter(Boolean).join(' - '),
+      content:parte('Visita',[['Unidade',un],['Data',`${br(r.data)}, das ${r.ini} às ${r.fim}`],['Tipo',tipo],['Responsável na unidade',r.nome],['Setores',(r.setores||[]).map(x=>x==='Outros'&&T(r.outros)?'Outros: '+T(r.outros):x).join(', ')],['Situação',r.situ],['Justificativa',r.situ==='Não foi atendido'?r.just:'']])
+        +livre('Motivo',m)+parte('Módulos e equipamentos',[['Módulos',(r.mods||[]).join(', ')],['Status dos equipamentos',r.equip],['Equipamento',r.equipamento],['Patrimônio',r.patrimonio]])
+        +parte('Treinamento e insumos',[...SN.filter(x=>r[x[0]]).map(x=>[x[1].replace(/\?$/,''),r[x[0]]]),['Insumo',r.insumo==='Sim'?r.qual:''],['Quantidade',r.insumo==='Sim'?r.qtd:'']])
+        +livre('Profissionais abordados',prof)+livre('Observações',obs)+parte('Técnico',[['Nome',r.resp]]),date:`${r.data} ${r.ini}:00`};
     if(dur>0){q.solvedate=`${r.data} ${r.fim}:00`;q.actiontime=Math.round(dur/5)*300}
     if(GLPI_LOCAL[r.unidade])q.locations_id=GLPI_LOCAL[r.unidade];return'https://suporte.om30.cloud/front/ticket.form.php?'+Object.entries(q).map(([k,v])=>k+'='+encodeURIComponent(v)).join('&')};
-  // O servidor recusa endereços compridos: se passar do limite, encurta só o motivo.
-  let n=mot.length,u=monta(n);while(u.length>7000&&n>0){n=Math.max(0,n-100);u=monta(n)}return u}
+  // O servidor recusa endereços compridos: se passar do limite, encurta só os textos livres.
+  let n=[r.motivo,r.prof,r.obs].reduce((a,x)=>a+T(x).length,0),u=monta(n);while(u.length>7000&&n>0){n=Math.max(0,n-100);u=monta(n)}return u}
+// Com o script OM30 - WhatsApp → GLPI (0.9.18+), a aba do GLPI pede o PDF e anexa. Sem ele, o PDF é baixado.
+const GLPI='https://suporte.om30.cloud';let envioGl=null,ESPERA_GL=10000;
+function baixaGl(v,aviso){if(v.fim||v.baixou||!v.dados)return;v.baixou=1;baixar(v.dados,v.nome,'application/pdf');toast(aviso+(v.semLocal?' Escolha a localização por lá.':''),12000)}
+function mandaGl(v){if(v.pediu&&v.dados&&!v.mandou){v.mandou=1;v.jan.postMessage({app:'om30-formularios',tipo:'rat-pdf',id:v.id,nome:v.nome,pdf:v.dados.slice().buffer},GLPI)}}
+addEventListener('message',e=>{const v=envioGl,m=e.data;if(!v||e.origin!==GLPI||e.source!==v.jan||!m)return;
+  if(m.om30==='glpi-pronto'){v.pediu=1;mandaGl(v)}
+  if(m.om30==='glpi-anexado'&&m.id===v.id){v.fim=1;toast('PDF da RAT anexado no chamado.',7000)}
+  if(m.om30==='glpi-falhou'&&m.id===v.id)baixaGl(v,'Não consegui anexar. O PDF foi baixado: arraste para o chamado.')});
 async function enviarGlpi(r){
   if(r.vxV&&!await ask('Já está no Vortex','Se você já abriu o chamado pelo Vortex, abrir outro aqui vai duplicar.','Abrir assim mesmo','Voltar'))return;
   if(r.glpiEm&&!await ask('Já foi para o GLPI?',`O chamado desta visita foi aberto em ${quando(r.glpiEm)}. Confira se ele não foi adicionado.`,'Abrir de novo','Voltar'))return;
   const jan=open(urlGlpi(r),'_blank');
-  if(!jan)return toast('O navegador bloqueou a nova aba. Libere e tente de novo.',7000);try{jan.opener=null}catch(e){}
-  r.glpiEm=Date.now();let pdf=true;
-  // O navegador não deixa anexar por aqui: o PDF é baixado para a pessoa arrastar para o chamado.
-  try{baixar(await pdfRat(r),nomeArq(r.data,'RAT',r.unidade)+'.pdf','application/pdf');r.pdfEm=Date.now()}catch(e){pdf=false}
+  if(!jan)return toast('O navegador bloqueou a nova aba. Libere e tente de novo.',7000);
+  const v=envioGl={jan,id:r.id+'-'+Date.now(),nome:nomeArq(r.data,'RAT',r.unidade)+'.pdf',semLocal:!GLPI_LOCAL[r.unidade]};
+  r.glpiEm=Date.now();try{v.dados=await pdfRat(r);r.pdfEm=Date.now()}catch(e){toast('Não consegui gerar o PDF. Baixe pela lista e anexe no chamado.',12000)}
   DB.put(r);if($('[data-abrir]'))inicio();else if(lerAberto()===r.id)rat(r);
-  toast((pdf?'O PDF da RAT foi baixado: arraste para o chamado e clique em Adicionar.':'Não consegui baixar o PDF. Baixe pela lista e anexe no chamado.')+(GLPI_LOCAL[r.unidade]?'':' Escolha a localização por lá.'),12000)}
+  mandaGl(v);setTimeout(()=>{if(!v.mandou)baixaGl(v,'Confira e clique em Adicionar no GLPI. O PDF da RAT foi baixado, se quiser anexar.')},ESPERA_GL)}
 async function enviarVortex(r,e){const jan=open(VORTEX+{s:'/utilizacoes-veiculo/nova',c:'/utilizacoes-veiculo',v:'/'}[e],'_blank');
   if(!jan)return toast('O navegador bloqueou a nova aba. Libere e tente de novo.',7000);
   const v=envioVx={jan,id:r.id,etapa:e};$('#vxd')?.remove();const d=document.createElement('dialog');d.id='vxd';
@@ -519,7 +532,7 @@ async function pdfCarro(r){const a=await novoPdf(),L=PDFLib,vinho=L.rgb(.392,0,.
 // Enviar direto da lista: RAT assinada (Vortex e GLPI) e carro com a saída assinada (Vortex).
 const temEnvio=r=>r.tipoReg==='rat'?!!(r.sig&&r.sigT):r.tipoReg==='carro'&&!!r.sigI;
 function escolherEnvio(r){const ops=r.tipoReg==='rat'?[['v','Enviar para o Vortex',r.vxV],['g','Enviar para o GLPI',r.glpiEm]]:[['s','Enviar saída para o Vortex',r.vxS],...(r.sigF?[['c','Enviar chegada para o Vortex',r.lancado]]:[])];
-  const d=document.createElement('dialog');d.className='m envio';d.innerHTML=`<h2>Enviar</h2><p>${esc(titReg(r))}, ${esc(br(r.data))}${r.tipoReg==='rat'?'. O GLPI abre preenchido e o PDF da RAT é baixado: arraste para o chamado. O Vortex precisa do computador com o script instalado.':'. Precisa do computador com o script do Vortex instalado.'}</p><div class="ops">${ops.map(([k,n,q])=>`<button class="btn" data-op="${k}">${n}</button>${q?`<small>Já enviado em ${quando(q)}</small>`:''}`).join('')}</div><div class="fimd"><button class="btn" data-op="">Cancelar</button></div>`;
+  const d=document.createElement('dialog');d.className='m envio';d.innerHTML=`<h2>Enviar</h2><p>${esc(titReg(r))}, ${esc(br(r.data))}${r.tipoReg==='rat'?'. O GLPI abre preenchido, com a descrição completa. O PDF é baixado, se quiser anexar. No computador, o script do WhatsApp anexa sozinho. O Vortex precisa do computador com o script instalado.':'. Precisa do computador com o script do Vortex instalado.'}</p><div class="ops">${ops.map(([k,n,q])=>`<button class="btn" data-op="${k}">${n}</button>${q?`<small>Já enviado em ${quando(q)}</small>`:''}`).join('')}</div><div class="fimd"><button class="btn" data-op="">Cancelar</button></div>`;
   document.body.append(d);d.onclose=()=>d.remove();d.onclick=e=>{const b=e.target.closest('[data-op]');if(!b)return;const k=b.dataset.op;d.close();if(k==='g')enviarGlpi(r);else if(k)enviarVortex(r,k)};d.showModal()}
 // Só registros completos têm PDF para baixar na lista.
 const temPdf=r=>r.tipoReg==='treino'?!!r.participantes.length&&['instrutor','unidade','data','modulo'].every(k=>(r[k]||'').trim()):r.tipoReg==='rat'?!!(r.sig&&r.sigT):!!(r.sigI&&r.sigF);
@@ -621,7 +634,7 @@ function rat(r){sujo=false;aberto(r.id);const trava=r.sig||r.sigT,pronto=r.sig&&
   ${sec(7,'7. Observações Gerais',area('obs','Observações',r.obs,5))}
   <section class="bloco" id="s8"><h2>Assinatura</h2><div class="grid d">${campo('nome','Nome',r.nome,'maxlength="80" autocapitalize="words"')}${campo('cpf','CPF',r.cpf,'inputmode="numeric" maxlength="14"')}</div></section></fieldset>
   <section class="bloco" style="border-top:0;padding-top:0"><div class="grid d"><div><b style="font-weight:500">Assinatura</b><canvas class="sig" id="c1"></canvas><button class="btn ${r.sig?'':'p'}" id="a1">${r.sig?'Refazer':'Assinar'}</button></div><div><b style="font-weight:500">Responsável Técnico</b><canvas class="sig" id="c2"></canvas><button class="btn ${r.sigT?'':'p'}" id="a2">${r.sigT?'Refazer':'Assinar'}</button></div></div><p class="err" role="alert"></p></section>
-  ${pronto?`<section class="bloco" id="env"><h2>Enviar</h2><p>O formulário abre preenchido, você confere e confirma por lá. No GLPI, o PDF da RAT é baixado para você arrastar para o chamado. O Vortex precisa do computador com o script instalado.</p><div class="row"><button class="btn" id="evx">${r.vxV?'Enviar de novo para o Vortex':'Enviar para o Vortex'}</button><button class="btn" id="egl">${r.glpiEm?'Abrir de novo no GLPI':'Enviar para o GLPI'}</button></div>${r.vxV||r.glpiEm?`<p class="sub">${[r.vxV&&'Lançada no Vortex em '+quando(r.vxV),r.glpiEm&&'Aberta no GLPI em '+quando(r.glpiEm)].filter(Boolean).join('. ')}.</p>`:''}</section>`:''}
+  ${pronto?`<section class="bloco" id="env"><h2>Enviar</h2><p>O formulário abre preenchido, você confere e confirma por lá. No GLPI, o PDF da RAT é baixado, se quiser anexar. No computador, o script do WhatsApp anexa sozinho. O Vortex precisa do computador com o script instalado.</p><div class="row"><button class="btn" id="evx">${r.vxV?'Enviar de novo para o Vortex':'Enviar para o Vortex'}</button><button class="btn" id="egl">${r.glpiEm?'Abrir de novo no GLPI':'Enviar para o GLPI'}</button></div>${r.vxV||r.glpiEm?`<p class="sub">${[r.vxV&&'Lançada no Vortex em '+quando(r.vxV),r.glpiEm&&'Aberta no GLPI em '+quando(r.glpiEm)].filter(Boolean).join('. ')}.</p>`:''}</section>`:''}
   <div class="barra duas"><button class="btn g ${pronto&&!r.pdfEm?'p':''}" id="pr">${ic('envia')}${pronto&&r.pdfEm?'Enviar de novo':'Salvar ou enviar cópia'}</button>${pronto?`<button class="btn g ${r.pdfEm?'p':''}" id="sair">${r.pdfEm?'Concluir e voltar ao início':'Voltar ao início'}</button>`:''}</div>`,['Início',()=>{aberto();inicio()}],
   {t:'RAT',s:trava?r.unidade+', '+br(r.data):'',sec:1,nos:S.map((x,i)=>[x[0],x[1]()?'ok':'','s'+(i+1)])});
   const cond=()=>{$('[data-se=just]').hidden=r.situ!=='Não foi atendido';$('[data-se=outros]').hidden=!(r.setores||[]).includes('Outros');$('[data-se=insumo]').hidden=r.insumo!=='Sim';$$('.nos li').forEach((l,i)=>l.className=S[i][1]()?'ok':'')};cond();
