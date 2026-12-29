@@ -475,8 +475,9 @@ const agora=()=>{const d=new Date();return p2(d.getHours())+':'+p2(d.getMinutes(
 function novoCarro(){const u=DB.all().find(r=>r.condutor||r.resp||r.instrutor)||{};carro({id:uid(),tipoReg:'carro',criado:Date.now(),condutor:u.condutor||u.resp||u.instrutor||'',veiculo:'',data:hoje(),hIni:agora(),kmIni:'',fotos:{}})}
 const VORTEX='https://vortexom30.replit.app';let envioVx=null;
 addEventListener('message',e=>{const v=envioVx,m=e.data;if(!v||e.origin!==VORTEX||e.source!==v.jan||!m)return;
-  if(m.om30==='pronto'){v.ok=1;if(v.pacote)v.jan.postMessage(v.pacote,VORTEX)}
-  if(m.om30==='recebido'){const d=$('#vxd');if(d)d.close();toast('Dados no Vortex. Confira e termine por lá.',6000)}
+  // A RAT vai uma vez so: reenviar a cada pagina aberta fazia o Vortex recarregar sem parar.
+  if(m.om30==='pronto'){v.ok=1;if(v.pacote&&!(v.etapa==='v'&&v.rec))v.jan.postMessage(v.pacote,VORTEX)}
+  if(m.om30==='recebido'){v.rec=1;const d=$('#vxd');if(d)d.close();toast('Dados no Vortex. Confira e termine por lá.',6000)}
   if(m.om30==='lancado'&&m.id===v.id&&m.etapa===v.etapa){const r=DB.all().find(x=>x.id===v.id);if(!r)return;if(v.etapa==='s')r.vxS=Date.now();else if(v.etapa==='v')r.vxV=Date.now();else r.lancado=Date.now();DB.put(r);envioVx=null;if(lerAberto()===r.id)abrirReg(r);else if($('[data-abrir]'))inicio();toast({s:'Saída lançada no Vortex.',c:'Chegada lançada no Vortex.',v:'Visita lançada no Vortex.'}[v.etapa],6000)}});
 // Assinatura como imagem, no mesmo tamanho que o Vortex usa.
 function sigPng(sig){const c=document.createElement('canvas');c.style.cssText='position:fixed;left:-9999px;top:0;width:560px;height:240px';document.body.append(c);miniatura(c,sig);const x=c.getContext('2d');x.setTransform(1,0,0,1,0,0);x.globalCompositeOperation='destination-over';x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);const u=c.toDataURL('image/png');c.remove();return u}
